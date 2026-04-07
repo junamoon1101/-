@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>길동무 v2 - 지하철 길찾기</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#1a1a2e;
+    display:flex; flex-direction:column;
+    justify-content:center; align-items:center;
+    min-height:100vh; font-family:'Noto Sans KR',sans-serif;
+    gap:16px; padding:20px 0;
+  }
+
+  /* 토스 리서치 적용 배지 */
+  .toss-badge {
+    background:rgba(255,255,255,0.1);
+    color:rgba(255,255,255,0.7);
+    font-size:11px; padding:6px 14px; border-radius:50px;
+    letter-spacing:0.3px;
+  }
+
+  .phone-frame {
+    width:390px; height:844px;
+    background:#f2f4f8;
+    border-radius:50px;
+    box-shadow:0 0 0 12px #222, 0 0 0 14px #444, 0 30px 80px rgba(0,0,0,0.7);
+    overflow:hidden; position:relative;
+    display:flex; flex-direction:column;
+  }
+  .status-bar {
+    background:#1a3a6e; color:white;
+    padding:12px 24px 8px;
+    display:flex; justify-content:space-between;
+    font-size:13px; font-weight:700; flex-shrink:0;
+  }
+  .screen { flex:1; display:none; flex-direction:column; overflow:hidden; }
+  .screen.active { display:flex; }
+
+  /* ── 비상버튼: 항상 고정, 크고 명확한 형태 [토스: 컴포넌트 명확성] */
+  .emergency-btn {
+    position:absolute; bottom:20px; right:16px;
+    background:#c0392b; color:white;
+    border:none; border-radius:16px;
+    padding:16px 20px;
+    font-size:18px; font-weight:900;
+    font-family:'Noto Sans KR',sans-serif;
+    cursor:pointer;
+    box-shadow:0 4px 20px rgba(192,57,43,0.5);
+    z-index:100;
+    display:flex; align-items:center; gap:8px;
+    transition:transform 0.1s;
+    /* [토스 인사이트] 버튼임을 명확히 → 테두리+배경+텍스트 모두 표현 */
+    border:3px solid rgba(255,255,255,0.3);
+  }
+  .emergency-btn:active { transform:scale(0.96); }
+
+  /* ════ SCREEN 0 — 스플래시 ════ */
+  #s0 {
+    background:linear-gradient(160deg,#1a3a6e 0%,#2e6fbc 60%,#5ba4f5 100%);
+    justify-content:center; align-items:center; gap:20px;
+  }
+  .splash-avatar {
+    width:130px; height:130px; background:white; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-size:72px;
+    box-shadow:0 8px 40px rgba(0,0,0,0.3);
+    animation:float 2.5s ease-in-out infinite;
+  }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
+  .splash-title { color:white; font-size:42px; font-weight:900; letter-spacing:-2px; }
+  .splash-sub { color:rgba(255,255,255,0.85); font-size:17px; text-align:center; line-height:1.6; }
+  /* [토스: 라이팅] 질문형 아닌 행동 유도형 버튼 텍스트 */
+  .start-btn {
+    background:white; color:#1a3a6e; border:none; border-radius:16px;
+    padding:20px 52px; font-size:24px; font-weight:900;
+    font-family:'Noto Sans KR',sans-serif; cursor:pointer; margin-top:10px;
+    box-shadow:0 6px 24px rgba(0,0,0,0.2); transition:transform 0.1s;
+    width:300px; text-align:center;
+  }
+  .start-btn:active { transform:scale(0.97); }
+
+  /* ════ SCREEN 1 — 아바타 인사 ════ */
+  #s1 { background:#f2f4f8; }
+  .app-header {
+    background:linear-gradient(135deg,#1a3a6e,#2e6fbc);
+    color:white; padding:14px 20px;
+    display:flex; align-items:center; gap:10px; flex-shrink:0;
+  }
+  .app-header .logo { font-size:22px; font-weight:900; }
+  .app-header .sub { font-size:13px; opacity:0.85; }
+
+  .avatar-area {
+    flex:1; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    padding:20px; gap:14px;
+  }
+  .avatar-big {
+    width:110px; height:110px;
+    background:linear-gradient(135deg,#2e6fbc,#5ba4f5);
+    border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-size:60px;
+    box-shadow:0 6px 30px rgba(46,111,188,0.35); position:relative;
+  }
+  .wave-ring {
+    position:absolute; width:100%; height:100%; border-radius:50%;
+    border:3px solid rgba(46,111,188,0.4);
+    animation:wave 1.5s ease-out infinite;
+  }
+  .wave-ring:nth-child(2){animation-delay:0.5s}
+  .wave-ring:nth-child(3){animation-delay:1s}
+  @keyframes wave { 0%{transform:scale(1);opacity:0.8} 100%{transform:scale(1.9);opacity:0} }
+
+  /* [토스: 라이팅] 아바타 말풍선 — 텍스트는 명확한 지시형 */
+  .speech-bubble {
+    background:white; border-radius:20px; padding:18px 22px;
+    font-size:22px; font-weight:700; color:#1a1a2e;
+    line-height:1.6; text-align:center;
+    box-shadow:0 4px 20px rgba(0,0,0,0.1); max-width:310px;
+    position:relative;
+  }
+  .speech-bubble::before {
+    content:''; position:absolute; top:-12px; left:50%;
+    transform:translateX(-50%);
+    border:12px solid transparent; border-bottom-color:white; border-top:none;
+  }
+  /* [토스: 컴포넌트] 마이크 버튼 — 아이콘+텍스트+배경색+테두리 모두 포함 */
+  .mic-btn {
+    background:linear-gradient(135deg,#e74c3c,#c0392b);
+    border:4px solid rgba(255,255,255,0.5);
+    border-radius:20px;
+    width:260px; height:80px;
+    font-size:28px; font-weight:900; color:white;
+    font-family:'Noto Sans KR',sans-serif;
+    cursor:pointer; display:flex; align-items:center; justify-content:center; gap:12px;
+    box-shadow:0 6px 24px rgba(231,76,60,0.45);
+    animation:pulse-mic 2s ease-in-out infinite;
+    transition:transform 0.1s;
+  }
+  @keyframes pulse-mic {
+    0%,100%{box-shadow:0 6px 24px rgba(231,76,60,0.45)}
+    50%{box-shadow:0 6px 40px rgba(231,76,60,0.75)}
+  }
+  .mic-btn:active { transform:scale(0.96); }
+  /* [토스: 화면구조] 스크롤 없이 한 화면에 표시, 힌트 텍스트 제공 */
+  .mic-hint {
+    font-size:15px; color:#888; font-weight:600;
+    background:#e8edf5; padding:8px 18px; border-radius:50px;
+  }
+
+  /* ════ SCREEN 2 — 음성 입력 ════ */
+  #s2 { background:#f2f4f8; }
+  .listening-area {
+    flex:1; display:flex; flex-direction:column;
+    align-items:center; padding:16px 20px 90px; gap:12px;
+  }
+  .listening-label {
+    font-size:20px; color:#333; font-weight:900;
+    background:white; padding:14px 20px; border-radius:14px;
+    width:100%; text-align:center;
+    box-shadow:0 2px 10px rgba(0,0,0,0.08);
+  }
+  .sound-bars {
+    display:flex; align-items:flex-end; gap:6px; height:50px;
+    background:white; padding:10px 20px; border-radius:14px;
+    box-shadow:0 2px 10px rgba(0,0,0,0.08);
+  }
+  .bar {
+    width:10px; background:#2e6fbc; border-radius:5px;
+    animation:bar-anim 0.8s ease-in-out infinite;
+  }
+  .bar:nth-child(1){height:20px;animation-delay:0s}
+  .bar:nth-child(2){height:38px;animation-delay:0.1s}
+  .bar:nth-child(3){height:48px;animation-delay:0.2s}
+  .bar:nth-child(4){height:30px;animation-delay:0.3s}
+  .bar:nth-child(5){height:44px;animation-delay:0.15s}
+  .bar:nth-child(6){height:22px;animation-delay:0.25s}
+  .bar:nth-child(7){height:40px;animation-delay:0.05s}
+  @keyframes bar-anim { 0%,100%{transform:scaleY(0.3)} 50%{transform:scaleY(1)} }
+
+  /* [토스: 라이팅] 섹션 제목 — 질문형 X → 명확한 행동 안내 */
+  .dest-section-title {
+    font-size:17px; font-weight:900; color:#555;
+    width:100%; text-align:left;
+    padding:0 4px;
+  }
+  /* [토스: 컴포넌트] 목적지 버튼 — 테두리+배경+아이콘+텍스트 모두 포함, 클릭 가능함 명확히 */
+  .dest-options { display:flex; flex-direction:column; gap:10px; width:100%; }
+  .dest-btn {
+    background:white;
+    border:3px solid #2e6fbc;
+    border-radius:16px; padding:18px 20px;
+    font-size:22px; font-weight:700;
+    font-family:'Noto Sans KR',sans-serif; color:#1a3a6e;
+    cursor:pointer; transition:all 0.15s; text-align:left;
+    display:flex; align-items:center; gap:12px;
+    box-shadow:0 2px 10px rgba(0,0,0,0.06);
+  }
+  .dest-btn .dest-sub-line {
+    font-size:14px; color:#888; font-weight:400; margin-top:2px;
+  }
+  .dest-btn .arrow-indicator {
+    margin-left:auto; font-size:20px; color:#2e6fbc;
+    background:#e8f0fb; padding:6px 10px; border-radius:8px;
+    font-weight:900;
+  }
+  .dest-btn:active, .dest-btn.selected { background:#2e6fbc; color:white; border-color:#1a3a6e; }
+  .dest-btn.selected .dest-sub-line { color:rgba(255,255,255,0.8); }
+  .dest-btn.selected .arrow-indicator { background:rgba(255,255,255,0.2); color:white; }
+
+  /* ════ SCREEN 3 — 의도 확인 ════ */
+  #s3 { background:#f2f4f8; }
+  .confirm-area {
+    flex:1; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    gap:16px; padding:24px 24px 90px;
+  }
+  .confirm-card {
+    background:white; border-radius:24px; padding:24px;
+    width:100%; box-shadow:0 4px 24px rgba(0,0,0,0.1); text-align:center;
+  }
+  .confirm-card .dest-name { font-size:32px; font-weight:900; color:#1a3a6e; margin:6px 0; }
+  .confirm-card .dest-sub { font-size:16px; color:#777; }
+  /* [토스: 라이팅] "맞나요?" 질문형 → "맞으면 눌러주세요" 행동 안내형 */
+  .confirm-guide {
+    font-size:17px; color:#555; font-weight:700; text-align:center;
+    background:white; padding:12px 20px; border-radius:12px; width:100%;
+    box-shadow:0 2px 8px rgba(0,0,0,0.07);
+  }
+  .confirm-btns { display:flex; gap:12px; width:100%; }
+  /* [토스: 컴포넌트] 버튼 형태 명확화 — 크기+배경+텍스트 모두 명시 */
+  .btn-yes {
+    flex:2; background:#2e6fbc; color:white;
+    border:none; border-radius:16px; padding:22px;
+    font-size:22px; font-weight:900; font-family:'Noto Sans KR',sans-serif;
+    cursor:pointer; transition:transform 0.1s;
+    box-shadow:0 4px 16px rgba(46,111,188,0.4);
+  }
+  .btn-no {
+    flex:1; background:white; color:#555;
+    border:3px solid #ddd; border-radius:16px; padding:22px;
+    font-size:20px; font-weight:900; font-family:'Noto Sans KR',sans-serif;
+    cursor:pointer; transition:transform 0.1s;
+  }
+  .btn-yes:active,.btn-no:active { transform:scale(0.97); }
+
+  /* ════ SCREEN 4 — 마이크로 스텝 ════ */
+  #s4 { background:#f2f4f8; }
+  .nav-header {
+    background:linear-gradient(135deg,#1a3a6e,#2e6fbc);
+    padding:14px 20px; color:white; flex-shrink:0;
+  }
+  .step-progress { display:flex; gap:6px; margin-bottom:8px; }
+  .step-dot {
+    flex:1; height:8px; border-radius:4px;
+    background:rgba(255,255,255,0.3); transition:background 0.4s;
+  }
+  .step-dot.done { background:#5ba4f5; }
+  .step-dot.current { background:white; }
+  /* [토스: 화면구조] 단계 표시를 크고 명확하게, 전체 진행 맥락 제공 */
+  .step-label { font-size:17px; font-weight:900; }
+
+  .nav-body {
+    flex:1; display:flex; flex-direction:column;
+    align-items:center; padding:14px 16px 90px; gap:12px;
+    /* [토스: 화면구조] 스크롤 없이 한 화면에 모든 정보 배치 */
+    justify-content:center;
+  }
+  .direction-card {
+    background:white; border-radius:24px; padding:22px 20px;
+    width:100%; box-shadow:0 6px 30px rgba(0,0,0,0.1); text-align:center;
+  }
+  .direction-arrow {
+    font-size:80px; line-height:1; display:block; margin:0 auto 10px;
+    animation:arrow-bounce 1s ease-in-out infinite;
+  }
+  @keyframes arrow-bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+  /* [토스: 라이팅] 모션보다 텍스트 지시를 크게, 명확하게 */
+  .direction-text {
+    font-size:26px; font-weight:900; color:#1a1a2e; line-height:1.4;
+    margin-bottom:10px;
+  }
+  /* [토스: 컴포넌트] 랜드마크 뱃지 — 태그처럼 보이지 않게, 명확한 안내 블록으로 */
+  .landmark-box {
+    background:#fff8e6; border:2px solid #f5c842;
+    border-radius:12px; padding:10px 16px;
+    font-size:17px; font-weight:700; color:#7a5f00;
+    text-align:center;
+  }
+
+  /* [토스: 컴포넌트] 버튼 — 텍스트만/화살표만 X, 반드시 명확한 버튼 형태 */
+  .next-btn {
+    width:100%; background:linear-gradient(135deg,#2e6fbc,#1a3a6e);
+    color:white; border:none; border-radius:18px;
+    padding:22px; font-size:24px; font-weight:900;
+    font-family:'Noto Sans KR',sans-serif; cursor:pointer;
+    box-shadow:0 6px 24px rgba(46,111,188,0.4); transition:transform 0.1s;
+  }
+  .next-btn:active { transform:scale(0.97); }
+  /* [토스: 라이팅] "이전 단계로 돌아가기" 행동형 텍스트, 명확한 버튼 형태 */
+  .prev-btn {
+    width:100%; background:white; color:#2e6fbc;
+    border:3px solid #2e6fbc; border-radius:18px;
+    padding:16px; font-size:18px; font-weight:900;
+    font-family:'Noto Sans KR',sans-serif; cursor:pointer;
+    transition:transform 0.1s;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .prev-btn:active { transform:scale(0.97); }
+
+  /* ════ SCREEN 5 — 도착 ════ */
+  #s5 {
+    background:linear-gradient(160deg,#1a6e3a 0%,#27ae60 60%,#58d68d 100%);
+    justify-content:center; align-items:center; gap:18px;
+  }
+  .arrive-icon { font-size:90px; animation:celebrate 0.6s ease-in-out infinite alternate; }
+  @keyframes celebrate { 0%{transform:scale(1) rotate(-5deg)} 100%{transform:scale(1.1) rotate(5deg)} }
+  .arrive-title { color:white; font-size:36px; font-weight:900; text-align:center; }
+  .arrive-card {
+    background:white; border-radius:20px; padding:20px 28px;
+    text-align:center; width:300px;
+  }
+  .arrive-card .dest { font-size:26px; font-weight:900; color:#1a6e3a; }
+  .arrive-card .gate { font-size:16px; color:#555; margin-top:4px; }
+  .arrive-sub { color:rgba(255,255,255,0.9); font-size:18px; text-align:center; line-height:1.6; padding:0 30px; }
+  .restart-btn {
+    background:white; color:#1a6e3a;
+    border:none; border-radius:16px; padding:20px 48px;
+    font-size:22px; font-weight:900;
+    font-family:'Noto Sans KR',sans-serif; cursor:pointer;
+    box-shadow:0 6px 24px rgba(0,0,0,0.2); transition:transform 0.1s;
+    width:300px;
+  }
+  .restart-btn:active { transform:scale(0.97); }
+
+  /* 토스트 */
+  .toast {
+    position:absolute; bottom:90px; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,0.85); color:white;
+    padding:14px 24px; border-radius:50px;
+    font-size:16px; font-weight:700;
+    white-space:nowrap; opacity:0; transition:opacity 0.3s;
+    z-index:200; pointer-events:none;
+  }
+  .toast.show { opacity:1; }
+
+  /* 토스 적용 인디케이터 */
+  .toss-indicator {
+    position:absolute; top:70px; right:12px;
+    background:#f5f0ff; color:#6741d9;
+    font-size:10px; font-weight:700; padding:4px 8px; border-radius:6px;
+    border:1.5px solid #d3bfff; z-index:50; pointer-events:none;
+  }
+</style>
+</head>
+<body>
+
+<div class="toss-badge">✅ 토스 시니어 UX 리서치 (2024) 반영 버전</div>
+
+<div class="phone-frame">
+  <div class="status-bar">
+    <span>09:41</span>
+    <span>길동무 🚇</span>
+    <span>🔋 98%</span>
+  </div>
+
+  <!-- ══ SCREEN 0: 스플래시 ══ -->
+  <div class="screen active" id="s0">
+    <div class="splash-avatar">👴</div>
+    <div class="splash-title">길동무</div>
+    <div class="splash-sub">지하철 역에서 헷갈리실 때<br>제가 같이 가드릴게요 😊</div>
+    <!-- [토스 적용] 라이팅: 질문형 X → 명확한 행동 유도형 -->
+    <button class="start-btn" onclick="goTo(1)">🚇 길찾기 시작하기</button>
+  </div>
+
+  <!-- ══ SCREEN 1: 아바타 인사 ══ -->
+  <div class="screen" id="s1">
+    <div class="app-header">
+      <span class="logo">길동무</span>
+      <span class="sub">지하철 역사 길안내</span>
+    </div>
+    <!-- [토스 적용] 화면구조: 스크롤 없이 한 화면에 모두 표시 -->
+    <div class="avatar-area">
+      <div class="avatar-big">
+        <div class="wave-ring"></div>
+        <div class="wave-ring"></div>
+        <div class="wave-ring"></div>
+        👴
+      </div>
+      <!-- [토스 적용] 모션: 텍스트 지시를 모션보다 크고 명확하게 -->
+      <div class="speech-bubble">
+        어르신, 어디로 가실지<br>말씀해 주시면<br>제가 안내해 드려요 😊
+      </div>
+      <!-- [토스 적용] 컴포넌트: 아이콘+텍스트+배경 모두 포함한 명확한 버튼 -->
+      <button class="mic-btn" onclick="goTo(2)">
+        🎙️ 누르고 말씀하세요
+      </button>
+      <div class="mic-hint">말하기 어려우시면 아래 목록에서 고르세요</div>
+    </div>
+    <button class="emergency-btn" onclick="showToast('역무실로 연결 중입니다...')">🆘 도와주세요</button>
+  </div>
+
+  <!-- ══ SCREEN 2: 목적지 선택 ══ -->
+  <div class="screen" id="s2">
+    <div class="app-header">
+      <span class="logo">길동무</span>
+      <span class="sub">목적지 선택</span>
+    </div>
+    <div class="listening-area">
+      <div class="listening-label">🎙️ 듣고 있어요... 말씀해 주세요</div>
+      <div class="sound-bars">
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        <div class="bar"></div>
+      </div>
+      <!-- [토스 적용] 라이팅: 질문형("어디로 가실까요?") → 행동 안내형 -->
+      <div class="dest-section-title">👇 가실 곳을 눌러 선택하세요</div>
+      <!-- [토스 적용] 컴포넌트: 텍스트+화살표만 X → 아이콘+텍스트+테두리+화살표 버튼 박스로 -->
+      <div class="dest-options">
+        <button class="dest-btn" onclick="selectDest(this,'고속터미널역','3호선 · 7호선 · 9호선')">
+          <div>
+            <div>🚇 고속터미널역</div>
+            <div class="dest-sub-line">3호선 · 7호선 · 9호선</div>
+          </div>
+          <div class="arrow-indicator">선택</div>
+        </button>
+        <button class="dest-btn" onclick="selectDest(this,'강남역','2호선 · 신분당선')">
+          <div>
+            <div>🚇 강남역</div>
+            <div class="dest-sub-line">2호선 · 신분당선</div>
+          </div>
+          <div class="arrow-indicator">선택</div>
+        </button>
+        <button class="dest-btn" onclick="selectDest(this,'서울역','1호선 · 4호선 · 경의중앙선')">
+          <div>
+            <div>🚇 서울역</div>
+            <div class="dest-sub-line">1호선 · 4호선 · 경의중앙선</div>
+          </div>
+          <div class="arrow-indicator">선택</div>
+        </button>
+      </div>
+    </div>
+    <button class="emergency-btn" onclick="showToast('역무실로 연결 중입니다...')">🆘 도와주세요</button>
+  </div>
+
+  <!-- ══ SCREEN 3: 의도 확인 ══ -->
+  <div class="screen" id="s3">
+    <div class="app-header">
+      <span class="logo">길동무</span>
+      <span class="sub">목적지 확인</span>
+    </div>
+    <div class="confirm-area">
+      <div class="avatar-big" style="width:90px;height:90px;font-size:48px;background:linear-gradient(135deg,#2e6fbc,#5ba4f5);">👴</div>
+      <!-- [토스 적용] 라이팅: 질문의 주체 명확히 → "맞으시면 아래 버튼을 눌러주세요" -->
+      <div class="speech-bubble" style="font-size:20px;">
+        이 역으로 안내해 드릴게요!<br>맞으시면 아래 버튼을 눌러주세요.
+      </div>
+      <div class="confirm-card">
+        <div style="font-size:14px;color:#888;margin-bottom:4px;">선택하신 목적지</div>
+        <div class="dest-name" id="confirmDestName">고속터미널역</div>
+        <div class="dest-sub" id="confirmDestSub">3호선 · 7호선 · 9호선</div>
+      </div>
+      <!-- [토스 적용] 라이팅: 행동 결과 명확히 표현 -->
+      <div class="confirm-guide">👇 아래 버튼을 눌러주세요</div>
+      <div class="confirm-btns">
+        <!-- [토스 적용] 컴포넌트: 버튼 형태 명확화 -->
+        <button class="btn-yes" onclick="startNav()">✅ 맞아요, 안내 시작</button>
+        <button class="btn-no" onclick="goTo(2)">❌ 다시</button>
+      </div>
+    </div>
+    <button class="emergency-btn" onclick="showToast('역무실로 연결 중입니다...')">🆘 도와주세요</button>
+  </div>
+
+  <!-- ══ SCREEN 4: 마이크로 스텝 ══ -->
+  <div class="screen" id="s4">
+    <div class="nav-header">
+      <div class="step-progress" id="stepProgress"></div>
+      <!-- [토스 적용] 화면구조: 현재 위치 맥락 크게 표시 -->
+      <div class="step-label" id="stepLabel">1 / 5 단계</div>
+    </div>
+    <div class="nav-body">
+      <div class="direction-card">
+        <span class="direction-arrow" id="dirArrow">⬆️</span>
+        <!-- [토스 적용] 모션 < 텍스트: 지시 텍스트를 가장 크고 명확하게 -->
+        <div class="direction-text" id="dirText">앞으로 쭉 걸어가세요</div>
+        <!-- [토스 적용] 컴포넌트: 랜드마크를 태그 아닌 명확한 안내 블록으로 -->
+        <div class="landmark-box" id="dirLandmark">📍 파란 기둥이 보일 때까지</div>
+      </div>
+      <!-- [토스 적용] 라이팅: 버튼 텍스트 행동형으로 명확히 -->
+      <button class="next-btn" id="nextStepBtn" onclick="nextStep()">✅ 갔어요 — 다음 안내 보기</button>
+      <!-- [토스 적용] 컴포넌트: "이전" 텍스트만 X → 명확한 버튼 형태 + 행동형 텍스트 -->
+      <button class="prev-btn" onclick="prevStep()">◀ 이전 단계로 돌아가기</button>
+    </div>
+    <button class="emergency-btn" onclick="showToast('역무실로 연결 중입니다...')">🆘 도와주세요</button>
+  </div>
+
+  <!-- ══ SCREEN 5: 도착 ══ -->
+  <div class="screen" id="s5">
+    <div class="arrive-icon">🎉</div>
+    <div class="arrive-title">도착하셨어요!</div>
+    <div class="arrive-card">
+      <div class="dest" id="arriveDestName">고속터미널역</div>
+      <div class="gate">3번 출구 방향 도착</div>
+    </div>
+    <div class="arrive-sub">잘 오셨어요! 수고 많으셨습니다 😊<br>안전하게 목적지로 가세요.</div>
+    <!-- [토스 적용] 라이팅: 행동형 버튼 텍스트 -->
+    <button class="restart-btn" onclick="restart()">🏠 처음 화면으로 돌아가기</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<!-- 토스 리서치 적용 항목 범례 -->
+<div style="background:rgba(255,255,255,0.08);border-radius:16px;padding:16px 20px;max-width:390px;color:rgba(255,255,255,0.75);font-size:12px;line-height:1.8;">
+  <div style="color:white;font-weight:900;font-size:13px;margin-bottom:8px;">📋 토스 시니어 UX 리서치 적용 항목</div>
+  <div>✅ <b>컴포넌트</b> — 모든 버튼: 아이콘+텍스트+배경+테두리 완비</div>
+  <div>✅ <b>라이팅</b> — 질문형("~가실까요?") → 행동형("~선택하세요")</div>
+  <div>✅ <b>모션</b> — 애니메이션보다 텍스트 지시를 크고 우선 표시</div>
+  <div>✅ <b>화면구조</b> — 스크롤 없이 한 화면에 핵심 정보 완결</div>
+  <div>✅ <b>예시 오인지</b> — 개인화 텍스트 배제, "선택" 레이블 명확히</div>
+</div>
+
+<script>
+  let selectedDest='', selectedSub='', currentStep=0;
+  const steps=[
+    {arrow:'⬆️',text:'앞으로 쭉 걸어가세요',landmark:'📍 파란 기둥이 보일 때까지'},
+    {arrow:'↩️',text:'왼쪽으로 도세요',landmark:'📍 CU 편의점이 왼쪽에 보여요'},
+    {arrow:'⬆️',text:'계단을 내려가세요',landmark:'📍 "3호선" 표지판 아래 계단'},
+    {arrow:'➡️',text:'오른쪽으로 걸어가세요',landmark:'📍 승강장 입구까지 20걸음'},
+    {arrow:'🚇',text:'승강장에 도착했어요!',landmark:'📍 3호선 고속터미널역 방면'},
+  ];
+
+  function goTo(n){
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+    document.getElementById('s'+n).classList.add('active');
+  }
+  function selectDest(btn,name,sub){
+    document.querySelectorAll('.dest-btn').forEach(b=>b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedDest=name; selectedSub=sub;
+    setTimeout(()=>{
+      document.getElementById('confirmDestName').textContent=name;
+      document.getElementById('confirmDestSub').textContent=sub;
+      goTo(3);
+    },500);
+  }
+  function startNav(){
+    currentStep=0; renderStep(); goTo(4);
+  }
+  function renderStep(){
+    const s=steps[currentStep], total=steps.length;
+    document.getElementById('dirArrow').textContent=s.arrow;
+    document.getElementById('dirText').textContent=s.text;
+    document.getElementById('dirLandmark').textContent=s.landmark;
+    document.getElementById('stepLabel').textContent=(currentStep+1)+' / '+total+' 단계';
+    document.getElementById('nextStepBtn').textContent=
+      currentStep===total-1?'🎉 목적지에 도착했어요!':'✅ 갔어요 — 다음 안내 보기';
+    const prog=document.getElementById('stepProgress');
+    prog.innerHTML='';
+    for(let i=0;i<total;i++){
+      const d=document.createElement('div');
+      d.className='step-dot'+(i<currentStep?' done':i===currentStep?' current':'');
+      prog.appendChild(d);
+    }
+  }
+  function nextStep(){
+    if(currentStep<steps.length-1){ currentStep++; renderStep(); showToast('잘 하셨어요! 👍'); }
+    else{ document.getElementById('arriveDestName').textContent=selectedDest; goTo(5); }
+  }
+  function prevStep(){
+    if(currentStep>0){ currentStep--; renderStep(); }
+    else goTo(3);
+  }
+  function restart(){
+    selectedDest=''; selectedSub='';
+    document.querySelectorAll('.dest-btn').forEach(b=>b.classList.remove('selected'));
+    goTo(0);
+  }
+  function showToast(msg){
+    const t=document.getElementById('toast');
+    t.textContent=msg; t.classList.add('show');
+    setTimeout(()=>t.classList.remove('show'),2500);
+  }
+</script>
+</body>
+</html>
